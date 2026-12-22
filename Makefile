@@ -10,7 +10,6 @@ DOCKER_COMPOSE ?= docker compose
 
 up:
 	$(DOCKER_COMPOSE) up -d
-	docker exec -it $(APP_CONTAINER) php artisan migrate
 
 down:
 	$(DOCKER_COMPOSE) down
