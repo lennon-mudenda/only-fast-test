@@ -2,7 +2,7 @@
 
 namespace Tests\Unit;
 
-use App\Services\OnlyFans\ProfileParser;
+use App\Services\OnlyFans\Parsers\ProfileParser;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
@@ -57,7 +57,7 @@ class ProfileParserTest extends TestCase
     private function fixture(string $name): array
     {
         return json_decode(
-            file_get_contents(__DIR__ . "/../Fixtures/OnlyFans/{$name}.json"),
+            file_get_contents(__DIR__."/../Fixtures/OnlyFans/{$name}.json"),
             true,
             flags: JSON_THROW_ON_ERROR,
         );

@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Jobs\RefreshProfileJob;
 use App\Models\Profile;
-use App\Services\OnlyFans\ProfileParser;
-use App\Services\OnlyFans\ProfileRepository;
-use App\Services\OnlyFans\OnlyFansClient;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use App\Services\OnlyFans\Clients\OnlyFansClient;
+use App\Services\OnlyFans\Exceptions\MissingFansApiKey;
+use App\Services\OnlyFans\Parsers\ProfileParser;
+use App\Services\OnlyFans\Repositories\ProfileRepository;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -17,15 +19,15 @@ use Tests\TestCase;
 
 class ProfileRefreshTest extends TestCase
 {
-    // Run against an already migrated, dedicated PostgreSQL test database.
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         config([
-            'services.onlyfans.url' => 'https://onlyfans.test/api',
+            'services.fansapi.url' => 'https://fansapi.test/api',
+            'services.fansapi.key' => 'test-key',
             'cache.default' => 'array',
         ]);
 
@@ -213,6 +215,59 @@ class ProfileRefreshTest extends TestCase
             now()->addHours(71),
             now()->addHours(73),
         ));
+    }
+
+    public function test_refresh_command_persists_the_complete_live_shaped_profile(): void
+    {
+        $this->freezeTime();
+        $payload = json_decode(file_get_contents(base_path('tests/Fixtures/OnlyFans/madison420ivy.json')), true, flags: JSON_THROW_ON_ERROR);
+        unset($payload['reactedCount']);
+        Http::fake(['https://fansapi.test/api/profiles/madison420ivy' => Http::response([
+            'data' => $payload,
+            '_meta' => ['_credits' => ['used' => 1]],
+        ])]);
+        Bus::fake([RefreshProfileJob::class]);
+
+        $this->artisan('profiles:refresh madison420ivy')->assertSuccessful();
+        Bus::assertDispatched(RefreshProfileJob::class, function (RefreshProfileJob $job): bool {
+            $this->runJob($job);
+
+            return true;
+        });
+
+        $profile = Profile::where('username', 'madison420ivy')->sole();
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->hasHeader('Authorization', 'Bearer test-key'));
+        self::assertSame($payload, $profile->profile_data);
+        self::assertSame($payload['id'], $profile->external_id);
+        self::assertSame($payload['name'], $profile->name);
+        self::assertSame(617483, $profile->likes);
+        self::assertNotNull($profile->last_success_at);
+        self::assertTrue($profile->next_refresh_at->equalTo($profile->last_success_at->copy()->addHours(24)));
+        self::assertNull($profile->refresh_token);
+    }
+
+    public function test_missing_fansapi_key_prevents_outbound_requests(): void
+    {
+        config(['services.fansapi.key' => null]);
+        Http::fake();
+        $this->expectException(MissingFansApiKey::class);
+        $this->expectExceptionMessage('Missing FANSAPI_KEY.');
+        try {
+            app(OnlyFansClient::class)->fetch('sample_creator');
+        } finally {
+            Http::assertNothingSent();
+        }
+    }
+
+    public function test_mismatched_identity_preserves_the_previous_profile(): void
+    {
+        $profile = $this->claimedProfile();
+        Http::fake(['*' => Http::response(['username' => 'another_creator', 'id' => 123, 'reactedCount' => 1])]);
+        $job = (new RefreshProfileJob($profile->id, $profile->refresh_token))->withFakeQueueInteractions();
+        $this->runJob($job);
+        $job->assertFailed();
+        $this->assertLastValidPreserved($profile);
     }
 
     private function claimedProfile(string $username = 'sample_creator'): Profile

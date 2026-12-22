@@ -65,7 +65,7 @@ class MockOnlyFansService
 
     private function key(string $key): string
     {
-        return 'onlyfans_exam_mock:' . $key;
+        return 'onlyfans_exam_mock:'.$key;
     }
 
     private function fixture(string $name): array

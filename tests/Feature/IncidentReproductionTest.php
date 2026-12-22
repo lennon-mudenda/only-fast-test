@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Services\OnlyFans\ProfileParser;
+use App\Services\OnlyFans\Parsers\ProfileParser;
 use Tests\TestCase;
 
 class IncidentReproductionTest extends TestCase
