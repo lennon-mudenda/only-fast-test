@@ -1,0 +1,86 @@
+services:
+    app:
+        build:
+            context: .
+            dockerfile: docker/php/Dockerfile
+        container_name: app
+        restart: unless-stopped
+        volumes:
+            - .:/app
+        ports:
+            - "${APP_HTTP_PORT:-8000}:80"
+            - "${APP_HTTPS_PORT:-443}:443"
+        depends_on:
+            - postgres
+            - redis
+        environment: &laravel-environment
+            APP_ENV: ${APP_ENV:-local}
+            APP_DEBUG: ${APP_DEBUG:-true}
+            APP_URL: ${APP_URL:-http://localhost:8000}
+
+            DB_CONNECTION: ${DB_CONNECTION:-pgsql}
+            DB_HOST: ${DB_HOST:-postgres}
+            DB_PORT: ${DB_PORT:-5432}
+            DB_DATABASE: ${DB_DATABASE:-only_fans_db}
+            DB_USERNAME: ${DB_USERNAME:-postgres}
+            DB_PASSWORD: ${DB_PASSWORD:-secret}
+
+            QUEUE_CONNECTION: redis
+            REDIS_CLIENT: phpredis
+            REDIS_HOST: ${REDIS_HOST:-redis}
+            REDIS_PORT: ${REDIS_PORT:-6379}
+
+    postgres:
+        image: postgres:${POSTGRES_VERSION:-16}
+        container_name: postgres
+        restart: unless-stopped
+        ports:
+            - "${POSTGRES_PORT:-5432}:5432"
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:-only_fans_db}
+            POSTGRES_USER: ${DB_USERNAME:-postgres}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+            - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+    redis:
+        image: redis:${REDIS_VERSION:-7-alpine}
+        container_name: redis
+        restart: unless-stopped
+        ports:
+            - "${REDIS_PORT:-6379}:6379"
+        volumes:
+            - redis_data:/data
+
+    queue:
+        build:
+            context: .
+            dockerfile: docker/php/Dockerfile
+        container_name: queue
+        restart: unless-stopped
+        command: php artisan queue:work redis --tries=3 --timeout=90
+        volumes:
+            - .:/app
+        depends_on:
+            - redis
+            - postgres
+        environment: *laravel-environment
+
+    scheduler:
+        build:
+            context: .
+            dockerfile: docker/php/Dockerfile
+        container_name: scheduler
+        restart: unless-stopped
+        command: php artisan schedule:work
+        volumes:
+            - .:/app
+        depends_on:
+            - redis
+            - postgres
+        environment: *laravel-environment
+
+volumes:
+    postgres_data:
+    redis_data:
