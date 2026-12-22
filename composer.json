@@ -16,6 +16,7 @@
         "laravel/tinker": "^3.0"
     },
     "require-dev": {
+        "barryvdh/laravel-ide-helper": "^3.8",
         "fakerphp/faker": "^1.23",
         "laravel/boost": "^2.2",
         "laravel/pail": "^1.2.5",
@@ -46,6 +47,11 @@
             "@php artisan migrate --force",
             "npm install --ignore-scripts",
             "npm run build"
+        ],
+        "ide-helper": [
+            "@php artisan ide-helper:generate --no-interaction",
+            "@php artisan ide-helper:models --nowrite --no-interaction",
+            "@php artisan ide-helper:meta --no-interaction"
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
