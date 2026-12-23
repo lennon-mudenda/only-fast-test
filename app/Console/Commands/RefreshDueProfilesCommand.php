@@ -11,9 +11,6 @@ use Illuminate\Console\Command;
 #[Description('Queue profiles due for refresh')]
 class RefreshDueProfilesCommand extends Command
 {
-    /**
-     * Execute the console command.
-     */
     public function handle(ProfileRefreshService $service): int
     {
         $service->dispatchDue();

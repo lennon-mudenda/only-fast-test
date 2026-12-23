@@ -8,9 +8,13 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use UnexpectedValueException;
 
-class OnlyFansClient
+class FansApiClient
 {
     /**
+     * @return array<string, mixed>
+     *
+     * @throws MissingFansApiKey
+     * @throws UnexpectedValueException
      * @throws RequestException
      * @throws ConnectionException
      */

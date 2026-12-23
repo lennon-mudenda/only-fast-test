@@ -17,19 +17,23 @@ class Profile extends Model
 {
     use Searchable;
 
-    protected $casts = [
-        'profile_data' => 'array',
-        'external_id' => 'integer',
-        'likes' => 'integer',
-        'revision' => 'integer',
-        'last_attempt_at' => 'datetime',
-        'last_success_at' => 'datetime',
-        'last_failed_at' => 'datetime',
-        'next_refresh_at' => 'datetime',
-        'refresh_pending_at' => 'datetime',
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'profile_data' => 'array',
+            'external_id' => 'integer',
+            'likes' => 'integer',
+            'revision' => 'integer',
+            'last_attempt_at' => 'datetime',
+            'last_success_at' => 'datetime',
+            'last_failed_at' => 'datetime',
+            'next_refresh_at' => 'datetime',
+            'refresh_pending_at' => 'datetime',
+        ];
+    }
 
-    ];
-
+    /** @return array{username: string, name: string|null} */
     public function toSearchableArray(): array
     {
         return [

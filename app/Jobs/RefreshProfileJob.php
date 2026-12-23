@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Services\OnlyFans\Clients\OnlyFansClient;
+use App\Services\OnlyFans\Clients\FansApiClient;
 use App\Services\OnlyFans\Exceptions\MissingFansApiKey;
 use App\Services\OnlyFans\Parsers\ProfileParser;
 use App\Services\OnlyFans\Repositories\ProfileRepository;
@@ -21,20 +21,23 @@ class RefreshProfileJob implements ShouldQueue
 {
     use Queueable;
 
-    public $tries = 5;
+    public int $tries = 5;
 
-    public $timeout = 20;
+    public int $timeout = 20;
 
     public function __construct(
         public int $profileId,
         public string $token,
-        public ?IncidentWorkload $workload = null
+        public ?IncidentWorkload $workload = null,
     ) {
         $this->onQueue($workload?->queue() ?? 'profiles');
     }
 
-    public function handle(OnlyFansClient $client, ProfileParser $parser, ProfileRepository $repository): void
-    {
+    public function handle(
+        FansApiClient $client,
+        ProfileParser $parser,
+        ProfileRepository $repository,
+    ): void {
         $lock = Cache::lock("profiles:executing:{$this->profileId}", 45);
         if (! $lock->get()) {
             $this->skip('overlap');
@@ -60,8 +63,11 @@ class RefreshProfileJob implements ShouldQueue
         ]);
     }
 
-    private function refresh(OnlyFansClient $client, ProfileParser $parser, ProfileRepository $repository): void
-    {
+    private function refresh(
+        FansApiClient $client,
+        ProfileParser $parser,
+        ProfileRepository $repository,
+    ): void {
         $profile = $repository->beginAttempt(
             $this->profileId,
             $this->token,
@@ -118,13 +124,14 @@ class RefreshProfileJob implements ShouldQueue
                     $delay = max($delay, (int) $retryAfter);
                 }
 
-                $this->retryOrFail($delay, 'rate_limited', $context);
+                $this->retryOrFail($repository, $delay, 'rate_limited', $context);
 
                 return;
             }
 
             if ($status === 408 || $status >= 500) {
                 $this->retryOrFail(
+                    $repository,
                     $this->retryDelay(),
                     "upstream_http_{$status}",
                     $context,
@@ -133,17 +140,18 @@ class RefreshProfileJob implements ShouldQueue
                 return;
             }
 
-            $this->failWith("permanent_http_{$status}", $context, suspend: true);
+            $this->failWith($repository, "permanent_http_{$status}", $context, suspend: true);
         } catch (ConnectionException $exception) {
             $this->retryOrFail(
+                $repository,
                 $this->retryDelay(),
                 'connection_failed',
                 $context,
             );
         } catch (MissingFansApiKey $exception) {
-            $this->failWith('missing_fansapi_key', $context, suspend: true);
+            $this->failWith($repository, 'missing_fansapi_key', $context, suspend: true);
         } catch (UnexpectedValueException $exception) {
-            $this->failWith('invalid_profile_response', $context, suspend: true);
+            $this->failWith($repository, 'invalid_profile_response', $context, suspend: true);
         }
     }
 
@@ -155,12 +163,13 @@ class RefreshProfileJob implements ShouldQueue
     }
 
     private function retryOrFail(
+        ProfileRepository $repository,
         int $delay,
         string $reason,
         array $context,
     ): void {
         if ($this->attempts() >= $this->tries) {
-            $this->failWith($reason, $context);
+            $this->failWith($repository, $reason, $context);
 
             return;
         }
@@ -171,13 +180,17 @@ class RefreshProfileJob implements ShouldQueue
             'delay_seconds' => $delay,
         ]);
 
-        app(ProfileRepository::class)->defer($this->profileId, $this->token, $delay);
+        $repository->defer($this->profileId, $this->token, $delay);
         $this->release($delay);
     }
 
-    private function failWith(string $reason, array $context, bool $suspend = false): void
-    {
-        app(ProfileRepository::class)->recordFailure(
+    private function failWith(
+        ProfileRepository $repository,
+        string $reason,
+        array $context,
+        bool $suspend = false,
+    ): void {
+        $repository->recordFailure(
             $this->profileId,
             $this->token,
             $reason,
@@ -192,6 +205,7 @@ class RefreshProfileJob implements ShouldQueue
         $this->fail(new RuntimeException($reason));
     }
 
+    /** @return list<int> */
     public function backoff(): array
     {
         return [5, 15, 30, 60];

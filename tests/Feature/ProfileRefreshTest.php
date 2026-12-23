@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\RefreshProfileJob;
 use App\Models\Profile;
-use App\Services\OnlyFans\Clients\OnlyFansClient;
+use App\Services\OnlyFans\Clients\FansApiClient;
 use App\Services\OnlyFans\Exceptions\MissingFansApiKey;
 use App\Services\OnlyFans\Parsers\ProfileParser;
 use App\Services\OnlyFans\ProfileRefreshService;
@@ -301,7 +301,7 @@ class ProfileRefreshTest extends TestCase
         $this->expectException(MissingFansApiKey::class);
         $this->expectExceptionMessage('Missing FANSAPI_KEY.');
         try {
-            app(OnlyFansClient::class)->fetch('sample_creator');
+            app(FansApiClient::class)->fetch('sample_creator');
         } finally {
             Http::assertNothingSent();
         }
@@ -416,7 +416,7 @@ class ProfileRefreshTest extends TestCase
     private function runJob(RefreshProfileJob $job): void
     {
         $job->handle(
-            app(OnlyFansClient::class),
+            app(FansApiClient::class),
             app(ProfileParser::class),
             app(ProfileRepository::class),
         );

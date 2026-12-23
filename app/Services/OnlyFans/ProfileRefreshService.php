@@ -16,11 +16,11 @@ class ProfileRefreshService
 {
     private const int RecoveryMinutes = 15;
 
-    /**
-     * @throws \Throwable
-     */
-    public function request(string $username, bool $force = false, ?IncidentWorkload $workload = null): ?Profile
-    {
+    public function request(
+        string $username,
+        bool $force = false,
+        ?IncidentWorkload $workload = null,
+    ): ?Profile {
         $username = strtolower(trim($username));
 
         $pattern = $workload === null ? '/^[a-z0-9_][a-z0-9_.]{0,99}$/' : '/^incident:[a-z0-9]+\.[ab]\.[0-9]+$/';

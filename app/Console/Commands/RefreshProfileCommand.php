@@ -12,9 +12,6 @@ use InvalidArgumentException;
 #[Description('Queue a profile refresh')]
 class RefreshProfileCommand extends Command
 {
-    /**
-     * Execute the console command.
-     */
     public function handle(ProfileRefreshService $service): int
     {
         try {

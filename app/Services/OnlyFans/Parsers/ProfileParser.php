@@ -6,6 +6,10 @@ use UnexpectedValueException;
 
 class ProfileParser
 {
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{external_id?: int, username?: string, name?: mixed, likes: int, revision: int|null, profile_data: array<string, mixed>}
+     */
     public function parse(array $data): array
     {
         if (array_key_exists('reactedCount', $data) || array_key_exists('favoritedCount', $data)) {

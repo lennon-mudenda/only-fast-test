@@ -16,9 +16,6 @@ use Illuminate\Support\Str;
 #[Description('Queue a repeatable incident workload')]
 class IncidentSimulationCommand extends Command
 {
-    /**
-     * Execute the console command.
-     */
     public function handle(ProfileRefreshService $service): int
     {
         $count = max(1, min(100, (int) $this->option('count')));

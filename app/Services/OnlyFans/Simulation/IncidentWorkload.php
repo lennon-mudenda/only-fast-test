@@ -19,6 +19,7 @@ class IncidentWorkload
         return $this->shared ? 'incident-shared' : 'incident-'.$this->account;
     }
 
+    /** @return array{profile: array{likes: int}, revision: int} */
     public function fetch(string $username, int $attempt): array
     {
         $limited = $this->account === 'a' && $attempt === 1;

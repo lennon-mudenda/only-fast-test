@@ -32,17 +32,21 @@ class ProfileRepository
             ->first();
     }
 
-    public function defer(int $profileId, string $token, int $seconds): void
-    {
+    public function defer(
+        int $profileId,
+        string $token,
+        int $seconds,
+    ): void {
         Profile::query()->whereKey($profileId)->where('refresh_token', $token)->update([
             'next_refresh_at' => now()->addSeconds($seconds),
         ]);
     }
 
+    /** @param array{external_id?: int, username?: string, name?: mixed, likes: int, revision: int|null, profile_data: array<string, mixed>} $data */
     public function save(
         int $profileId,
         string $token,
-        array $data
+        array $data,
     ): string {
         return DB::transaction(function () use ($profileId, $token, $data) {
             $profile = Profile::query()
