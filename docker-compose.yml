@@ -30,6 +30,8 @@ services:
             REDIS_HOST: ${REDIS_HOST:-redis}
             REDIS_PORT: ${REDIS_PORT:-6379}
 
+            SCOUT_DRIVER: ${SCOUT_DRIVER:-database}
+
     postgres:
         image: postgres:${POSTGRES_VERSION:-16}
         container_name: postgres
@@ -59,7 +61,7 @@ services:
             dockerfile: docker/php/Dockerfile
         container_name: queue
         restart: unless-stopped
-        command: php artisan queue:work redis --tries=3 --timeout=90
+        command: php artisan horizon
         volumes:
             - .:/app
         depends_on:
