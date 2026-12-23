@@ -1,9 +1,13 @@
 @import 'tailwindcss';
+@source '../js';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-}
+body { font-family: 'Inter Variable', sans-serif; @apply min-h-screen bg-slate-50 text-slate-900 antialiased; }
+.wrap { @apply mx-auto w-full max-w-4xl px-5 sm:px-8; }
+.panel { @apply rounded-2xl border border-slate-200 bg-white shadow-xs; }
+button:enabled { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+[role="alert"] { @apply mt-2 text-sm text-red-700; }
+.badge { @apply flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700; }
+.Refreshed { @apply bg-emerald-50 text-emerald-700; }
+.Failed { @apply bg-red-50 text-red-700; }
+.Retrying { @apply bg-amber-50 text-amber-700; }

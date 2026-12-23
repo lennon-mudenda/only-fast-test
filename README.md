@@ -16,7 +16,7 @@ docker compose run --rm --no-deps app php artisan key:generate --no-interaction
 docker compose up -d app
 ```
 
-Wait for PostgreSQL to report that it accepts connections before continuing. Composer installs into the mounted checkout. PHP 8.5 runs inside Docker. No frontend build is required. Skip key generation if APP_KEY already has a value.
+Wait for PostgreSQL to report that it accepts connections before continuing. Composer installs into the mounted checkout. PHP 8.5 runs inside Docker. The CLI runs without a frontend build. Skip key generation if APP_KEY already has a value.
 
 For an older .env, check DB_CONNECTION=pgsql, DB_HOST=postgres, DB_PORT=5432, REDIS_HOST=redis and QUEUE_CONNECTION=redis. Use the existing database credentials for an initialized volume.
 
@@ -60,6 +60,29 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 Confirm last_success_at advanced, failure_reason is empty and likes matches the returned profile. Above 100,000 likes the refresh interval is 24 hours. Otherwise it is 72 hours. The scheduler checks every minute. Force skips the due date while respecting an active claim.
 
 The local live run on 22 December 2026 returned ID 5140520, 617,483 likes and 89 profile fields. Horizon completed in 941 ms. A later live refresh saved 617,484 likes, matching both upstream count fields, cleared the claim and scheduled the next refresh exactly 24 hours later.
+
+### Access the profile queue and Horizon dashboard
+
+With the app and Horizon running, use Node.js 22.12+ and npm on the host.
+
+```sh
+npm ci
+npm run typecheck
+npm run build
+```
+
+With `APP_ENV=local`, open these pages in your browser after the build finishes.
+
+| Page | Default Docker URL | What to check |
+|---|---|---|
+| Profile queue | [http://localhost:8000/](http://localhost:8000/) | Submit profiles and follow **Recent activity** for results. |
+| Horizon dashboard | [http://localhost:8000/horizon](http://localhost:8000/horizon) | Check worker status, then inspect **Pending Jobs**, **Completed Jobs** or **Failed Jobs**. |
+
+If you changed `APP_HTTP_PORT`, replace `8000` in both links. Horizon uses the same web server as the UI. If jobs stay pending, check `docker compose exec app php artisan horizon:status` and start the worker with `docker compose up -d queue` if needed.
+
+Submit up to ten usernames, @handles or OnlyFans profile URLs, separated by commas or whitespace. Each submission requests a forced refresh and may use API credits. Duplicate pending work is skipped. Retry a failed profile only after addressing the cause. The page is intended for a trusted local machine and has no login. Keep it off public networks.
+
+TanStack Query polls the latest 50 profiles in this browser session every two seconds during active work and every 15 seconds otherwise. Laravel emits `ProfileRefreshFinished` after a committed result. The UI emits `profile:finished` on the window when it observes a watched profile finish. This reports the latest database state and can miss intermediate transitions. No WebSocket service is required.
 
 ## 5. Reproduce the incident locally
 
@@ -144,5 +167,3 @@ Use the database query in section 4 to confirm that `last_success_at` advances, 
 50 million jobs per day averages 579 jobs/s. At one second per job that implies about 579 concurrent jobs before bursts and retries. Measure peak arrivals, p95 duration, in-flight jobs, attempts per success and largest-account share. Check provider quotas and 429 rates first. If saturated, enforce a shared per-account request budget before adding workers.
 
 Track PostgreSQL row-lock waits, query plans, JSON write volume and cache contention alongside Redis memory, latency and queue age. The scheduler scans 100 IDs at a time but still claims each row individually. The local workload demonstrates recovery at small scale only.
-
-**Time spent.** Active development time was not recorded automatically.

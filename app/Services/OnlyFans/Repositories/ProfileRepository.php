@@ -2,6 +2,7 @@
 
 namespace App\Services\OnlyFans\Repositories;
 
+use App\Events\ProfileRefreshFinished;
 use App\Models\Profile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +104,8 @@ class ProfileRepository
                     'failure_reason' => null,
                 ]);
 
+                ProfileRefreshFinished::dispatch($profileId, 'unchanged');
+
                 return 'unchanged';
             }
 
@@ -114,6 +117,8 @@ class ProfileRepository
                 'failure_reason' => null,
             ]));
 
+            ProfileRefreshFinished::dispatch($profileId, 'updated');
+
             return 'updated';
         });
     }
@@ -124,7 +129,7 @@ class ProfileRepository
         string $reason,
         bool $suspend = false,
     ): void {
-        Profile::query()
+        $updated = Profile::query()
             ->whereKey($profileId)
             ->where('refresh_token', $token)
             ->update([
@@ -134,6 +139,10 @@ class ProfileRepository
                 'refresh_token' => null,
                 'next_refresh_at' => $suspend ? null : now()->addMinutes(15),
             ]);
+
+        if ($updated === 1) {
+            ProfileRefreshFinished::dispatch($profileId, 'failed', $reason);
+        }
     }
 
     private function nextRefresh(int $likes): Carbon
