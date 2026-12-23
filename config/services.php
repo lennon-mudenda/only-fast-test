@@ -13,6 +13,10 @@ return [
     | a conventional file to locate the various service credentials.
     |
     */
+    'fansapi' => [
+        'url' => env('FANSAPI_URL', 'https://app.fansapi.com/api'),
+        'key' => env('FANSAPI_KEY'),
+    ],
 
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),

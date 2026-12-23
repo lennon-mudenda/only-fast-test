@@ -2,6 +2,16 @@
 
 use Illuminate\Support\Str;
 
+$incidentSupervisor = static fn (string $queue, int $workers): array => [
+    'connection' => 'redis',
+    'queue' => [$queue],
+    'balance' => 'simple',
+    'maxProcesses' => $workers,
+    'minProcesses' => $workers,
+    'timeout' => 25,
+    'tries' => 5,
+];
+
 return [
 
     /*
@@ -222,8 +232,16 @@ return [
         ],
 
         'local' => [
-            'supervisor-1' => [
-                'maxProcesses' => 3,
+            'incident-shared' => $incidentSupervisor('incident-shared', 2),
+            'incident-a' => $incidentSupervisor('incident-a', 1),
+            'incident-b' => $incidentSupervisor('incident-b', 1),
+            'profiles-supervisor' => [
+                'connection' => 'redis',
+                'queue' => ['profiles'],
+                'balance' => 'simple',
+                'processes' => 2,
+                'tries' => 5,
+                'timeout' => 25,
             ],
         ],
     ],
