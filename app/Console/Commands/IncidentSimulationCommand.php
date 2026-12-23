@@ -9,6 +9,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 #[Signature('incident:simulate {--count=4 : Profiles per account} {--shared} {--wait}')]
@@ -42,8 +43,16 @@ class IncidentSimulationCommand extends Command
             return self::SUCCESS;
         }
 
+        $queues = $this->option('shared') ? ['incident-shared'] : ['incident-a', 'incident-b'];
+        $peakAge = 0;
         $firstHealthy = null;
         do {
+            foreach ($queues as $queue) {
+                $oldest = Queue::connection()->creationTimeOfOldestPendingJob($queue);
+                if ($oldest !== null) {
+                    $peakAge = max($peakAge, now()->timestamp - $oldest);
+                }
+            }
             usleep(100_000);
             $accepted = Profile::whereIn('username', $names)->where('revision', 11)->where('likes', 121000)
                 ->whereNotNull('last_success_at')->whereNull('refresh_token')->pluck('username');
@@ -55,8 +64,17 @@ class IncidentSimulationCommand extends Command
 
         $attempts = collect($names)->sum(fn (string $name): int => (int) Cache::get("incident:$name:attempts"));
         $wait = collect($names)->max(fn (string $name): float => (float) Cache::get("incident:$name:wait"));
-        $this->line(sprintf('success=%d attempts=%d ratio=%.2f max_initial_wait=%.3fs first_B=%.3fs elapsed=%.3fs',
-            $accepted->count(), $attempts, $attempts / max(1, $accepted->count()), $wait, $firstHealthy, $elapsed));
+        $peak = collect($names)->max(fn (string $name): int => (int) Cache::get("incident:$name:peak"));
+        foreach (['a', 'b'] as $account) {
+            $prefix = "$run.$account.";
+            $success = $accepted->filter(fn (string $name): bool => str_starts_with($name, $prefix))->count();
+            $failed = Profile::where('username', 'like', $prefix.'%')->whereNotNull('failure_reason')->count();
+            $pending = $count - $success - $failed;
+            $this->line("account=$account success=$success failed=$failed outstanding=$pending");
+        }
+        $this->line(sprintf('success=%d attempts=%d ratio=%s max_initial_wait=%.3fs peak_oldest_ready_age=%ds first_B=%s elapsed=%.3fs worker_peak=%.1fMiB',
+            $accepted->count(), $attempts, $accepted->isEmpty() ? 'n/a' : number_format($attempts / $accepted->count(), 2),
+            $wait, $peakAge, $firstHealthy === null ? 'n/a' : sprintf('%.3fs', $firstHealthy), $elapsed, $peak / 1048576));
 
         return $accepted->count() === count($names) ? self::SUCCESS : self::FAILURE;
     }

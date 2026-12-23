@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -34,12 +35,41 @@ class RefreshProfileJob implements ShouldQueue
 
     public function handle(OnlyFansClient $client, ProfileParser $parser, ProfileRepository $repository): void
     {
+        $lock = Cache::lock("profiles:executing:{$this->profileId}", 45);
+        if (! $lock->get()) {
+            $this->skip('overlap');
+
+            return;
+        }
+
+        try {
+            $this->refresh($client, $parser, $repository);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function skip(string $reason): void
+    {
+        Log::info('profile.refresh.skipped', [
+            'profile_id' => $this->profileId,
+            'account' => $this->workload?->account ?? 'default',
+            'job_id' => $this->job?->getJobId(),
+            'attempt' => $this->attempts(),
+            'reason' => $reason,
+        ]);
+    }
+
+    private function refresh(OnlyFansClient $client, ProfileParser $parser, ProfileRepository $repository): void
+    {
         $profile = $repository->beginAttempt(
             $this->profileId,
             $this->token,
         );
 
         if ($profile === null) {
+            $this->skip('inactive_or_deferred');
+
             return;
         }
 
@@ -93,7 +123,7 @@ class RefreshProfileJob implements ShouldQueue
                 return;
             }
 
-            if ($status >= 500) {
+            if ($status === 408 || $status >= 500) {
                 $this->retryOrFail(
                     $this->retryDelay(),
                     "upstream_http_{$status}",
@@ -103,7 +133,7 @@ class RefreshProfileJob implements ShouldQueue
                 return;
             }
 
-            $this->failWith("permanent_http_{$status}", $context);
+            $this->failWith("permanent_http_{$status}", $context, suspend: true);
         } catch (ConnectionException $exception) {
             $this->retryOrFail(
                 $this->retryDelay(),
@@ -111,9 +141,9 @@ class RefreshProfileJob implements ShouldQueue
                 $context,
             );
         } catch (MissingFansApiKey $exception) {
-            $this->failWith('missing_fansapi_key', $context);
+            $this->failWith('missing_fansapi_key', $context, suspend: true);
         } catch (UnexpectedValueException $exception) {
-            $this->failWith('invalid_profile_response', $context);
+            $this->failWith('invalid_profile_response', $context, suspend: true);
         }
     }
 
@@ -141,15 +171,17 @@ class RefreshProfileJob implements ShouldQueue
             'delay_seconds' => $delay,
         ]);
 
+        app(ProfileRepository::class)->defer($this->profileId, $this->token, $delay);
         $this->release($delay);
     }
 
-    private function failWith(string $reason, array $context): void
+    private function failWith(string $reason, array $context, bool $suspend = false): void
     {
         app(ProfileRepository::class)->recordFailure(
             $this->profileId,
             $this->token,
             $reason,
+            $suspend,
         );
 
         Log::error('profile.refresh.failed', [

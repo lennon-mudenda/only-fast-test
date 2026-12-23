@@ -22,7 +22,9 @@ class IncidentWorkload
     public function fetch(string $username, int $attempt): array
     {
         $limited = $this->account === 'a' && $attempt === 1;
-        Cache::put("incident:$username:attempts", $attempt, 300);
+        Cache::add("incident:$username:attempts", 0, 300);
+        Cache::increment("incident:$username:attempts");
+        Cache::put("incident:$username:peak", max(memory_get_peak_usage(true), (int) Cache::get("incident:$username:peak")), 300);
         if ($attempt === 1) {
             Cache::put("incident:$username:wait", microtime(true) - $this->queuedAt, 300);
         }

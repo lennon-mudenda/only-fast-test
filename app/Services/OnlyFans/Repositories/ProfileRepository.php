@@ -14,8 +14,12 @@ class ProfileRepository
         $updated = Profile::query()
             ->whereKey($profileId)
             ->where('refresh_token', $token)
+            ->where(function ($query) {
+                $query->whereNull('next_refresh_at')->orWhere('next_refresh_at', '<=', now());
+            })
             ->update([
                 'last_attempt_at' => now(),
+                'refresh_pending_at' => now(),
             ]);
 
         if ($updated === 0) {
@@ -26,6 +30,13 @@ class ProfileRepository
             ->whereKey($profileId)
             ->where('refresh_token', $token)
             ->first();
+    }
+
+    public function defer(int $profileId, string $token, int $seconds): void
+    {
+        Profile::query()->whereKey($profileId)->where('refresh_token', $token)->update([
+            'next_refresh_at' => now()->addSeconds($seconds),
+        ]);
     }
 
     public function save(
@@ -107,6 +118,7 @@ class ProfileRepository
         int $profileId,
         string $token,
         string $reason,
+        bool $suspend = false,
     ): void {
         Profile::query()
             ->whereKey($profileId)
@@ -116,7 +128,7 @@ class ProfileRepository
                 'failure_reason' => $reason,
                 'refresh_pending_at' => null,
                 'refresh_token' => null,
-                'next_refresh_at' => now()->addMinutes(15),
+                'next_refresh_at' => $suspend ? null : now()->addMinutes(15),
             ]);
     }
 

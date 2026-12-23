@@ -30,7 +30,7 @@ class RefreshProfileCommand extends Command
 
         if ($profile === null) {
             $this->warn(
-                'Refresh skipped. The profile is pending or not due yet.'
+                'Refresh skipped. The profile is pending, suspended or not due yet.'
             );
 
             return self::SUCCESS;
